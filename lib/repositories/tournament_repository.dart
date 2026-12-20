@@ -11,10 +11,23 @@ abstract interface class TournamentRepository {
   Future<Tournament> createTournament({
     required String title,
     required GameProvider game,
+    TournamentFormat format = TournamentFormat.singleElimination,
     required String venue,
     required DateTime startDate,
     required int maxPlayers,
   });
+
+  Future<Tournament> updateTournament({
+    required String tournamentId,
+    required String title,
+    required GameProvider game,
+    TournamentFormat format = TournamentFormat.singleElimination,
+    required String venue,
+    required DateTime startDate,
+    required int maxPlayers,
+  });
+
+  Future<void> deleteTournament(String tournamentId);
 
   Future<Registration> registerForTournament(String tournamentId);
 

@@ -25,9 +25,19 @@
 
 ## JSON Contract Alignment (ASP.NET Core System.Text.Json)
 - All `toJson()` / `fromJson()` keys MUST be exact camelCase:
-  `token`, `userId`, `displayName`, `email`, `role`, `age`, `country`, `id`, `provider`, `providerAccountId`, `inGameTag`, `avatarUrl`, `rankLabel`, `wins`, `losses`, `isVacBanned`, `lastSyncedAt`, `title`, `game`, `venue`, `startDate`, `maxPlayers`, `registeredCount`, `organizerId`, `tournamentId`, `tournamentTitle`, `qrToken`, `status`, `registeredAt`, `checkedInAt`, `success`, `message`, `playerDisplayName`.
+  `token`, `userId`, `displayName`, `email`, `role`, `age`, `country`, `id`, `provider`, `providerAccountId`, `inGameTag`, `avatarUrl`, `rankLabel`, `wins`, `losses`, `isVacBanned`, `lastSyncedAt`, `title`, `game`, `format`, `venue`, `startDate`, `maxPlayers`, `registeredCount`, `organizerId`, `tournamentId`, `tournamentTitle`, `qrToken`, `status`, `registeredAt`, `checkedInAt`, `success`, `message`, `playerDisplayName`.
 - Serialize enums using `.name` and parse defensively with a case-insensitive fallback helper.
 - Serialize `DateTime` using `.toIso8601String()` and parse via `DateTime.parse(...)`.
+- `Tournament.game` is a `String` holding a `GameProvider.name` (`riotLol` / `steamDota2`).
+
+## Day 2 Interface Additions (keep these signatures in sync)
+- `enum TournamentFormat { singleElimination, doubleElimination, roundRobin, swiss }` with a `.label` extension ("Single Elimination", "Double Elimination", "Round Robin", "Swiss"). Display-only: NO bracket generation, match trees, standings, or team registration.
+- `Tournament.format` (default `singleElimination`); `fromJson` falls back to `singleElimination` when `format` is missing/null/unknown. `Tournament.copyWith` covers all fields.
+- `PlayerCardRepository` adds `Future<List<PlayerCard>> searchPlayers({required GameProvider provider, String query = ''})` (empty query → all cards for that provider) and `Future<void> unlinkCard()`.
+- `TournamentRepository.createTournament` takes `TournamentFormat format = TournamentFormat.singleElimination`, and the repository adds `updateTournament({required String tournamentId, required String title, required GameProvider game, TournamentFormat format, required String venue, required DateTime startDate, required int maxPlayers})` and `Future<void> deleteTournament(String tournamentId)`.
+- Organizer edit/delete is allowed when `tournament.organizerId == session.userId` or `'seed-organizer'`.
+- Date display uses the plain-Dart helpers in `lib/core/utils/date_formatter.dart` (`formatDateTime`, `formatRelativeSync`). Do NOT add `intl`.
+- Mock storage keys: `braketly_mock_users_v1`, `braketly_mock_session_v1`, `braketly_mock_player_cards_v1`, `braketly_mock_tournaments_v1`, `braketly_mock_registrations_v1`.
 
 ## Folder Structure
 lib/
