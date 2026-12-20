@@ -25,7 +25,7 @@ class AppTheme {
 
   static const double radius = 14;
 
-  static ThemeData get dark {
+  static ThemeData get darkTheme {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: primary,
       brightness: Brightness.dark,
