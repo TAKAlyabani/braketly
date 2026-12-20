@@ -2,10 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/repositories_scope.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../models/auth_session.dart';
 import '../../models/enums.dart';
+import '../player_card/player_search_screen.dart';
 import '../profile/profile_screen.dart';
+import '../tournaments/tournament_list_screen.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({
@@ -27,6 +30,23 @@ class _MainShellState extends State<MainShell> {
   static const _titles = ['Tournaments', 'Players', 'My Pass', 'Profile'];
 
   int _index = 0;
+
+  // Counter signals: bumping one makes that tab reload even while it is
+  // hidden inside the IndexedStack.
+  int _profileRefreshSignal = 0;
+  int _playersRefreshSignal = 0;
+  int _tournamentsRefreshSignal = 0;
+  int _passRefreshSignal = 0;
+
+  void _onTabSelected(int index) {
+    setState(() {
+      // Registrations can change on pushed detail screens, so refresh the
+      // tournament-related tabs whenever they are opened.
+      if (index == 0 && _index != 0) _tournamentsRefreshSignal++;
+      if (index == 2 && _index != 2) _passRefreshSignal++;
+      _index = index;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,31 +74,28 @@ class _MainShellState extends State<MainShell> {
       body: IndexedStack(
         index: _index,
         children: [
-          _PlaceholderView(
-            icon: Icons.emoji_events,
-            message: 'Browse & register — Day 2',
-            note: isOrganizer
-                ? 'Organizer mode: Create tournament & QR scan unlocks here'
-                : null,
+          TournamentListScreen(
+            session: session,
+            refreshSignal: _tournamentsRefreshSignal,
           ),
-          const _PlaceholderView(
-            icon: Icons.badge,
-            message: 'Search Riot LoL & Steam/Dota 2 player cards — Day 2',
+          PlayerSearchScreen(
+            session: session,
+            refreshSignal: _playersRefreshSignal,
+            onLinkedCardChanged: () => setState(() => _profileRefreshSignal++),
           ),
-          const _PlaceholderView(
-            icon: Icons.qr_code_2,
-            message: 'Your single-use QR pass & check-in scanner — Day 3',
-          ),
+          _MyPassPlaceholder(refreshSignal: _passRefreshSignal),
           ProfileScreen(
             session: session,
             onSessionUpdated: widget.onSessionUpdated,
             onLogout: widget.onLogout,
+            refreshSignal: _profileRefreshSignal,
+            onLinkedCardChanged: () => setState(() => _playersRefreshSignal++),
           ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: _onTabSelected,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.emoji_events_outlined),
@@ -105,20 +122,54 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-class _PlaceholderView extends StatelessWidget {
-  const _PlaceholderView({
-    required this.icon,
-    required this.message,
-    this.note,
-  });
+/// Day 3 placeholder for the QR pass + scanner, with a live registration count.
+class _MyPassPlaceholder extends StatefulWidget {
+  const _MyPassPlaceholder({required this.refreshSignal});
 
-  final IconData icon;
-  final String message;
-  final String? note;
+  final int refreshSignal;
+
+  @override
+  State<_MyPassPlaceholder> createState() => _MyPassPlaceholderState();
+}
+
+class _MyPassPlaceholderState extends State<_MyPassPlaceholder> {
+  int? _registeredCount;
+  bool _didInitialLoad = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didInitialLoad) {
+      _didInitialLoad = true;
+      _loadCount();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _MyPassPlaceholder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshSignal != oldWidget.refreshSignal) _loadCount();
+  }
+
+  Future<void> _loadCount() async {
+    final repo = RepositoriesScope.of(context).tournaments;
+    try {
+      final regs = await repo.getMyRegistrations();
+      if (!mounted) return;
+      setState(() {
+        _registeredCount =
+            regs.where((r) => r.status != RegistrationStatus.cancelled).length;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _registeredCount = null);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final count = _registeredCount;
 
     return Center(
       child: SingleChildScrollView(
@@ -137,35 +188,27 @@ class _PlaceholderView extends StatelessWidget {
                       shape: BoxShape.circle,
                       color: AppTheme.primary.withValues(alpha: 0.12),
                     ),
-                    child: Icon(icon, size: 40, color: AppTheme.primary),
+                    child: const Icon(
+                      Icons.qr_code_2,
+                      size: 40,
+                      color: AppTheme.primary,
+                    ),
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    message,
+                    'Single-use QR pass & camera scanner check-in unlock on Day 3.',
                     textAlign: TextAlign.center,
                     style: textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (note != null) ...[
+                  if (count != null) ...[
                     const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppTheme.warning.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(AppTheme.radius),
-                        border: Border.all(
-                          color: AppTheme.warning.withValues(alpha: 0.5),
-                        ),
-                      ),
-                      child: Text(
-                        note!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: AppTheme.warning),
-                      ),
+                    StatusBadge(
+                      label: count == 1
+                          ? 'Registered for 1 tournament'
+                          : 'Registered for $count tournaments',
+                      color: count > 0 ? AppTheme.success : AppTheme.textSecondary,
                     ),
                   ],
                 ],

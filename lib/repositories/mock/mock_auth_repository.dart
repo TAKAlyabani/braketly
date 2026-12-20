@@ -138,16 +138,28 @@ class MockAuthRepository implements AuthRepository {
     final newCountry =
         (trimmedCountry == null || trimmedCountry.isEmpty) ? null : trimmedCountry;
 
+    // Full replacement (PUT semantics): a null age/country clears the value.
     // 1) Update the persisted user record.
-    final updatedUser = users[index].copyWith(
-      age: age ?? users[index].age,
-      country: newCountry ?? users[index].country,
+    final old = users[index];
+    final updatedUser = _MockUser(
+      userId: old.userId,
+      displayName: old.displayName,
+      email: old.email,
+      password: old.password,
+      role: old.role,
+      age: age,
+      country: newCountry,
     );
     users[index] = updatedUser;
     await _saveUsers(prefs, users);
 
     // 2) Update the persisted session.
-    final updatedSession = current.copyWith(
+    final updatedSession = AuthSession(
+      token: current.token,
+      userId: current.userId,
+      displayName: current.displayName,
+      email: current.email,
+      role: current.role,
       age: updatedUser.age,
       country: updatedUser.country,
     );
@@ -260,16 +272,6 @@ class _MockUser {
   final UserRole role;
   final int? age;
   final String? country;
-
-  _MockUser copyWith({int? age, String? country}) => _MockUser(
-        userId: userId,
-        displayName: displayName,
-        email: email,
-        password: password,
-        role: role,
-        age: age ?? this.age,
-        country: country ?? this.country,
-      );
 
   factory _MockUser.fromJson(Map<String, dynamic> json) => _MockUser(
         userId: json['userId'] as String? ?? '',
