@@ -15,6 +15,7 @@
 - Expected packages in `pubspec.yaml`: `shared_preferences`, `uuid`, `qr_flutter`, `mobile_scanner`. Do NOT install extra packages unless explicitly asked.
 - Do NOT add Riverpod, BLoC, Provider, GetX, Freezed, or Hive/Isar during the 3-day prototype.
 - Do NOT use `qr_code_scanner` (maintenance mode). Use `mobile_scanner` (`DetectionSpeed.noDuplicates`) and `qr_flutter` (`QrImageView` on a white padded container) on Day 3.
+- `mobile_scanner` v7 breaking API: `errorBuilder` is `(context, error)` and `placeholderBuilder` is `(context)` — no extra `Widget` argument. The `MobileScannerErrorBuilder` typedef was removed in v7; don't reference it.
 - Pass `AppRepositories` down the widget tree using a lightweight `InheritedWidget` (`RepositoriesScope`) so swapping mock → API later happens in ONE place (`lib/main.dart` / `lib/app.dart`).
 - UI files under `lib/features/` must NEVER import `shared_preferences`, `uuid`, or anything in `lib/repositories/mock/`.
 - Never call Riot or Steam APIs from Flutter, and never hardcode or commit API keys in this repo (keys live strictly in ASP.NET Core `user-secrets`/env vars in Phase 2).

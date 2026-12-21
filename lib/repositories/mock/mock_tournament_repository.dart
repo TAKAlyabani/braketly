@@ -211,8 +211,79 @@ class MockTournamentRepository implements TournamentRepository {
   Future<CheckInResult> checkInByQrToken({
     required String tournamentId,
     required String qrToken,
-  }) async =>
-      throw const AppException('QR check-in unlocks on Day 3.');
+  }) async {
+    final session = await _requireSession();
+    if (!_isOrganizer(session)) {
+      throw const AppException('Only organizers can check in players.');
+    }
+
+    final token = qrToken.trim();
+    if (token.isEmpty) {
+      return const CheckInResult(
+        success: false,
+        message: 'QR code is empty or unreadable.',
+      );
+    }
+
+    final store = await _load();
+    final tournament = _findTournament(store, tournamentId);
+    final canManage = tournament.organizerId == session.userId ||
+        tournament.organizerId == MockSeedData.seedOrganizerId;
+    if (!canManage) {
+      throw const AppException('You do not manage this tournament.');
+    }
+
+    final reg =
+        store.registrations.where((r) => r.qrToken == token).firstOrNull;
+    if (reg == null) {
+      return const CheckInResult(
+        success: false,
+        message: 'Invalid QR code. No matching registration found.',
+      );
+    }
+    if (reg.tournamentId != tournamentId) {
+      return CheckInResult(
+        success: false,
+        message:
+            'This QR pass is for "${reg.tournamentTitle}", not this tournament.',
+      );
+    }
+
+    switch (reg.status) {
+      case RegistrationStatus.cancelled:
+        return CheckInResult(
+          success: false,
+          message: 'This registration was cancelled.',
+          playerDisplayName: reg.playerDisplayName,
+          status: reg.status,
+        );
+      case RegistrationStatus.checkedIn:
+        return CheckInResult(
+          success: false,
+          message: 'Already checked in',
+          playerDisplayName: reg.playerDisplayName,
+          status: RegistrationStatus.checkedIn,
+          checkedInAt: reg.checkedInAt,
+        );
+      case RegistrationStatus.registered:
+        final now = DateTime.now();
+        final updated = reg.copyWith(
+          status: RegistrationStatus.checkedIn,
+          checkedInAt: now,
+        );
+        // Persist the full list in a single write so the update is atomic.
+        await _saveRegistrations([
+          for (final r in store.registrations) r.id == reg.id ? updated : r,
+        ]);
+        return CheckInResult(
+          success: true,
+          message: 'Checked in successfully',
+          playerDisplayName: reg.playerDisplayName,
+          status: RegistrationStatus.checkedIn,
+          checkedInAt: now,
+        );
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Permission helpers
