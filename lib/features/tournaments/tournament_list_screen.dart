@@ -16,12 +16,17 @@ class TournamentListScreen extends StatefulWidget {
     super.key,
     required this.session,
     this.refreshSignal = 0,
+    this.onRegistrationsChanged,
   });
 
   final AuthSession session;
 
   /// Bump from the parent to force a reload.
   final int refreshSignal;
+
+  /// Fired when a pushed detail screen registers, checks players in, or
+  /// edits/deletes a tournament, so sibling tabs (My Pass) can refresh.
+  final VoidCallback? onRegistrationsChanged;
 
   @override
   State<TournamentListScreen> createState() => _TournamentListScreenState();
@@ -96,6 +101,7 @@ class _TournamentListScreenState extends State<TournamentListScreen> {
         builder: (_) => TournamentDetailScreen(
           tournamentId: t.id,
           session: widget.session,
+          onChanged: widget.onRegistrationsChanged,
         ),
       ),
     );

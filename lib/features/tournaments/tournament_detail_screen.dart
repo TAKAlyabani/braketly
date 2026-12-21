@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_exception.dart';
@@ -10,6 +11,7 @@ import '../../models/auth_session.dart';
 import '../../models/enums.dart';
 import '../../models/registration.dart';
 import '../../models/tournament.dart';
+import '../scanner/qr_scanner_screen.dart';
 import 'tournament_form_screen.dart';
 
 /// Organizer id used by seeded tournaments (any organizer may manage them).
@@ -159,12 +161,36 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       if (!mounted) return;
       setState(() => _isRegistering = false);
       widget.onChanged?.call();
-      _showSnack('Registered! Your QR pass is ready for Day 3.');
+      _showSnack('Registered! Your QR pass is in the My Pass tab.');
     } catch (e) {
       if (!mounted) return;
       setState(() => _isRegistering = false);
       _showError(e);
     }
+  }
+
+  Future<void> _openScanner(Tournament tournament) async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => QrScannerScreen(
+          tournamentId: tournament.id,
+          tournamentTitle: tournament.title,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    // Always refresh: a check-in may have happened even if the scanner was
+    // closed with system back.
+    await _load(showSpinner: false);
+    if (!mounted) return;
+    widget.onChanged?.call();
+  }
+
+  Future<void> _copyToken(String token) async {
+    await Clipboard.setData(ClipboardData(text: token));
+    if (!mounted) return;
+    _showSnack('Pass token copied');
   }
 
   Future<void> _edit(Tournament tournament) async {
@@ -316,6 +342,18 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
           const SizedBox(height: 16),
           _buildRegistrationSection(tournament),
           if (canManage) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: _isDeleting ? null : () => _openScanner(tournament),
+                icon: const Icon(Icons.qr_code_scanner),
+                label: const Text(
+                  'Scan Passes',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
             const SizedBox(height: 24),
             _buildRoster(),
           ],
@@ -328,7 +366,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     final mine = _myRegistration;
     if (mine != null) {
       final token = mine.qrToken;
-      final preview = token.length > 8 ? '${token.substring(0, 8)}...' : token;
+      final preview = token.length > 8 ? '${token.substring(0, 8)}…' : token;
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -345,7 +383,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    "You're registered · QR Pass unlocks on Day 3",
+                    "You're registered · Open the My Pass tab to view your "
+                    'QR pass',
                     style: TextStyle(
                       color: AppTheme.success,
                       fontWeight: FontWeight.w700,
@@ -362,6 +401,12 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                   ),
                 ],
               ),
+            ),
+            IconButton(
+              tooltip: 'Copy Token',
+              icon: const Icon(Icons.copy, size: 20),
+              color: AppTheme.success,
+              onPressed: () => _copyToken(token),
             ),
           ],
         ),
@@ -384,6 +429,9 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     final roster = _registrations
         .where((r) => r.status != RegistrationStatus.cancelled)
         .toList();
+    final checkedIn =
+        roster.where((r) => r.status == RegistrationStatus.checkedIn).length;
+    final attendance = roster.isEmpty ? 0.0 : checkedIn / roster.length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -403,12 +451,31 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          'QR Pass Scanner attaches here on Day 3.',
-          style: textTheme.bodySmall?.copyWith(color: AppTheme.textSecondary),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            const Icon(Icons.how_to_reg, size: 16, color: AppTheme.success),
+            const SizedBox(width: 6),
+            Text(
+              'Checked In: $checkedIn / ${roster.length}',
+              style: textTheme.bodyMedium?.copyWith(
+                color: AppTheme.success,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: attendance,
+            minHeight: 6,
+            backgroundColor: AppTheme.border,
+            color: AppTheme.success,
+          ),
+        ),
+        const SizedBox(height: 12),
         if (roster.isEmpty)
           const Card(
             child: Padding(
